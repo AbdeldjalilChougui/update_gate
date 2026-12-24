@@ -112,8 +112,11 @@ class UpdatePolicy {
         final key = e.key;
         final value = e.value;
         final platform = key is String ? UpdatePlatform.fromName(key) : null;
-        if (platform != null && value is Map<String, Object?>) {
-          platforms[platform] = _fromJson(value, nested: true);
+        if (platform != null && value is Map<Object?, Object?>) {
+          platforms[platform] = _fromJson({
+            for (final e in value.entries)
+              if (e.key is String) e.key! as String: e.value,
+          }, nested: true);
         }
       }
     }

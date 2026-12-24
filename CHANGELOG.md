@@ -11,6 +11,8 @@
 - Fix `ResponseSignalSource`: a `base` source that never answers no longer hides
   a 426 or a minimum-version header. After a signal the base gets
   `baseTimeout` (3 seconds by default), then the signal is used alone.
+- Fix `UpdatePolicy.fromJson` ignoring `platforms` when the nested maps are not
+  `Map<String, Object?>`, as some database clients return them.
 
 ## 0.1.0
 

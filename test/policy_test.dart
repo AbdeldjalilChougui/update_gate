@@ -4,6 +4,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:update_gate/update_gate.dart';
 
 void main() {
+  test('platform overrides are read from untyped maps', () {
+    final policy = UpdatePolicy.fromJson(<String, Object?>{
+      'min_required_version': '1.0.0',
+      'platforms': <Object?, Object?>{
+        'ios': <Object?, Object?>{'min_required_version': '2.0.0'},
+      },
+    });
+    expect(policy.resolve(UpdatePlatform.ios).minRequiredVersion, '2.0.0');
+  });
+
   group('UpdatePolicy.fromJson', () {
     test('reads every field', () {
       final p = UpdatePolicy.fromJson({
