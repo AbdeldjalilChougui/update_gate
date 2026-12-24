@@ -33,6 +33,7 @@ fails open, so a broken rule never locks users out.
     dependency;
   - reads the running version through **your callback**, so there is no
     package_info_plus dependency.
+- Optional new check when the app returns to the foreground.
 - Default texts in **English, French and Arabic**; RTL layouts follow the
   ambient `Directionality`.
 - Custom builders for the forced page and the dialog.
@@ -213,6 +214,21 @@ dio.interceptors.add(SignalInterceptor(signals));
 Any other source can do the same: implement `UpdatePolicySource` on a
 `ChangeNotifier` and call `notifyListeners()` when the rules change.
 
+### Checking again on resume
+
+An app can stay in the background for days. Set `recheckOnResume` to check
+again when it returns to the foreground, at most once per interval:
+
+```dart
+UpdateGate(
+  recheckOnResume: const Duration(hours: 1),
+  // ...
+);
+```
+
+If the rules no longer force an update, the forced page goes away. A check that
+fails, for example offline, leaves it in place.
+
 ### Remembering "Later"
 
 The default store forgets on restart. Persist it with any key-value store.
@@ -315,9 +331,9 @@ builder returns.
 
 ## Limitations
 
-- The gate checks once, when it is first built, unless its source is a
-  `Listenable` (such as `ResponseSignalSource`) that notifies. It does not
-  re-check on app resume by itself.
+- The gate checks once, when it is first built, unless `recheckOnResume` is set
+  or its source is a `Listenable` (such as `ResponseSignalSource`) that
+  notifies.
 - `ResponseSignalSource` keeps signals in memory for the session; they are
   not persisted, so a restart starts clean until the next response.
 - A forced page is a pushed route: code that later calls `Navigator.pop`

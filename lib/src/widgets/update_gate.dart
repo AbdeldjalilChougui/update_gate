@@ -18,9 +18,12 @@ import 'update_prompt.dart';
 ///
 /// When [source] is also a [Listenable] (such as [ResponseSignalSource]),
 /// the gate checks again each time it notifies, so a forced update can
-/// appear in the middle of a session. Other sources are checked once.
+/// appear in the middle of a session. Other sources are checked once, unless
+/// [recheckOnResume] is set.
 ///
-/// - Forced: pushes a full-screen page that back navigation cannot pop.
+/// - Forced: pushes a full-screen page that back navigation cannot pop. A
+///   later check that succeeds and no longer forces removes it; a check that
+///   fails leaves it in place.
 /// - Optional: shows a dismissible dialog, at most once per
 ///   [UpdatePolicy.remindAfter] after the user taps "Later".
 /// - Anything else, including every error: shows [child] untouched.
@@ -47,6 +50,7 @@ class UpdateGate extends StatefulWidget {
     this.optionalBuilder,
     this.navigatorKey,
     this.timeout = const Duration(seconds: 8),
+    this.recheckOnResume,
   });
 
   /// Where the rules come from.
@@ -95,6 +99,13 @@ class UpdateGate extends StatefulWidget {
   /// gives up and shows nothing.
   final Duration timeout;
 
+  /// Checks again when the app returns to the foreground, if at least this
+  /// long has passed since the last check started.
+  ///
+  /// Null (the default) never checks on resume. Use [Duration.zero] to check
+  /// on every resume.
+  final Duration? recheckOnResume;
+
   @override
   State<UpdateGate> createState() => _UpdateGateState();
 }
@@ -105,13 +116,16 @@ class _UpdateGateState extends State<UpdateGate> {
 
   bool _checking = false;
   bool _checkAgain = false;
-  bool _forcedShown = false;
+  Route<void>? _forcedRoute;
   bool _optionalShowing = false;
+  DateTime? _lastCheck;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
     _listen(widget.source);
+    _lifecycle = AppLifecycleListener(onResume: _onResume);
     unawaited(_check());
   }
 
@@ -127,6 +141,7 @@ class _UpdateGateState extends State<UpdateGate> {
   @override
   void dispose() {
     _unlisten(widget.source);
+    _lifecycle.dispose();
     super.dispose();
   }
 
@@ -142,6 +157,22 @@ class _UpdateGateState extends State<UpdateGate> {
 
   void _onSource() {
     if (mounted) unawaited(_check());
+  }
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
+
+  void _onResume() {
+    final interval = widget.recheckOnResume;
+    if (interval == null || !mounted) return;
+    final last = _lastCheck;
+    final now = _now();
+    // A clock set back must not stop the checks.
+    if (last != null &&
+        !now.isBefore(last) &&
+        now.difference(last) < interval) {
+      return;
+    }
+    unawaited(_check());
   }
 
   /// Runs one check at a time; a signal during a check queues one more.
@@ -162,22 +193,27 @@ class _UpdateGateState extends State<UpdateGate> {
   }
 
   Future<void> _run() async {
-    final decision = await _decide();
+    _lastCheck = _now();
+    final checked = await _decide();
     if (!mounted) return;
+    final decision = checked ?? const UpdateDecision.none();
     widget.onDecision?.call(decision);
     switch (decision.kind) {
       case UpdateKind.forced:
-        if (!_forcedShown) _showForced(decision);
+        if (_forcedRoute == null) _showForced(decision);
       case UpdateKind.optional:
-        if (!_forcedShown && !_optionalShowing) {
+        _removeForced();
+        if (!_optionalShowing) {
           unawaited(_maybeShowOptional(decision));
         }
       case UpdateKind.none:
-        break;
+        // Only a check that worked may lift a forced update.
+        if (checked != null) _removeForced();
     }
   }
 
-  Future<UpdateDecision> _decide() async {
+  /// The decision, or null when the check failed.
+  Future<UpdateDecision?> _decide() async {
     try {
       final policy = await widget.source.fetch().timeout(widget.timeout);
       final current =
@@ -189,7 +225,7 @@ class _UpdateGateState extends State<UpdateGate> {
       );
     } catch (error) {
       _debug('check failed, showing no prompt: $error');
-      return const UpdateDecision.none();
+      return null;
     }
   }
 
@@ -232,21 +268,28 @@ class _UpdateGateState extends State<UpdateGate> {
       _debug('no Navigator found; pass navigatorKey. No prompt shown.');
       return;
     }
-    _forcedShown = true;
     final builder = widget.forcedBuilder ??
         (context, prompt) => ForcedUpdatePage(prompt: prompt);
-    unawaited(navigator
-        .push(MaterialPageRoute<void>(
-          settings: const RouteSettings(name: 'update_gate/forced'),
-          builder: (context) => PopScope(
-            canPop: false,
-            child: builder(
-              context,
-              _prompt(context, decision, onUpdate: () => _openStore(decision)),
-            ),
-          ),
-        ))
-        .whenComplete(() => _forcedShown = false));
+    final route = MaterialPageRoute<void>(
+      settings: const RouteSettings(name: 'update_gate/forced'),
+      builder: (context) => PopScope(
+        canPop: false,
+        child: builder(
+          context,
+          _prompt(context, decision, onUpdate: () => _openStore(decision)),
+        ),
+      ),
+    );
+    _forcedRoute = route;
+    unawaited(navigator.push(route).whenComplete(() {
+      if (identical(_forcedRoute, route)) _forcedRoute = null;
+    }));
+  }
+
+  void _removeForced() {
+    final route = _forcedRoute;
+    _forcedRoute = null;
+    if (route != null && route.isActive) route.navigator?.removeRoute(route);
   }
 
   Future<void> _maybeShowOptional(UpdateDecision decision) async {
@@ -268,7 +311,7 @@ class _UpdateGateState extends State<UpdateGate> {
     } catch (error) {
       _debug('remind-later store read failed: $error');
     }
-    final now = (widget.clock ?? DateTime.now)();
+    final now = _now();
     if (!shouldRemindNow(record,
         latestVersion: version, now: now, interval: interval)) {
       return;
@@ -301,7 +344,7 @@ class _UpdateGateState extends State<UpdateGate> {
     try {
       await _store.write(RemindLaterRecord(
         version: version,
-        at: (widget.clock ?? DateTime.now)(),
+        at: _now(),
       ));
     } catch (error) {
       _debug('remind-later store write failed: $error');

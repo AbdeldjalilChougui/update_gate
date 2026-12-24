@@ -13,6 +13,11 @@
   `baseTimeout` (3 seconds by default), then the signal is used alone.
 - Fix `UpdatePolicy.fromJson` ignoring `platforms` when the nested maps are not
   `Map<String, Object?>`, as some database clients return them.
+- Add `UpdateGate.recheckOnResume`: checks again when the app returns to the
+  foreground, at most once per interval. Off by default.
+- A later check that succeeds and no longer forces now removes the forced page,
+  so a `force_update` switched on by mistake can be taken back. A failed check
+  leaves the page in place.
 
 ## 0.1.0
 
