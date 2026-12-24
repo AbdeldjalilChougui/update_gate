@@ -1,0 +1,28 @@
+name: Bug report
+description: A prompt that is wrong, missing or does not go away.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: update_gate 0.1.0, Flutter 3.35.6
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      placeholder: Android 15, iOS 18, web...
+  - type: textarea
+    id: policy
+    attributes:
+      label: Policy and version
+      description: The policy JSON (or the source you use) and the running version. Remove private URLs and keys.

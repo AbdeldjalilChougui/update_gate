@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Oldest supported Flutter (pubspec: flutter >=3.24.0) and latest stable.
+        flutter: ['3.24.0', 'stable']
+    name: Flutter ${{ matrix.flutter }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ matrix.flutter != 'stable' && matrix.flutter || '' }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Check formatting
+        if: matrix.flutter == 'stable'
+        run: dart format --output=none --set-exit-if-changed lib test example/lib
+      # Infos (e.g. deprecations in newer Flutter) are reported but don't fail.
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - name: Show files changed by the toolchain
+        if: matrix.flutter == 'stable'
+        run: git diff
+      - name: pub publish dry run
+        if: matrix.flutter == 'stable'
+        run: flutter pub publish --dry-run
