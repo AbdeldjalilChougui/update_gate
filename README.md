@@ -151,7 +151,8 @@ The source is a `ChangeNotifier`: the gate listens to it and checks again
 as soon as a stronger signal arrives, mid-session. Pass `base` to keep your
 usual rules (optional updates, store URL, texts) and lay the signals over
 them, or `template` for just the store URL and texts. Rename the header
-with `headerName`.
+with `headerName`. Once a signal has been seen, a `base` that does not answer
+within `baseTimeout` (3 seconds) is skipped, so it cannot hide a 426.
 
 ```dart
 final signals = ResponseSignalSource(

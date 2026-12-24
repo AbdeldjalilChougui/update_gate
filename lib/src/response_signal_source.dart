@@ -36,6 +36,7 @@ class ResponseSignalSource extends ChangeNotifier
     this.base,
     this.template,
     this.headerName = defaultHeaderName,
+    this.baseTimeout = const Duration(seconds: 3),
   });
 
   /// The header [observeHeaders] reads by default.
@@ -52,6 +53,13 @@ class ResponseSignalSource extends ChangeNotifier
 
   /// The minimum-version header read by [observeHeaders].
   final String headerName;
+
+  /// How long [fetch] waits for [base] once a signal has been seen. After
+  /// that the signal is used alone, with [template].
+  ///
+  /// Keep it below the gate's own timeout, or a base that never answers
+  /// makes the gate give up before the signal is used.
+  final Duration baseTimeout;
 
   bool _upgradeRequired = false;
   AppVersion? _minVersion;
@@ -117,9 +125,10 @@ class ResponseSignalSource extends ChangeNotifier
     if (!hasSignal) return base?.fetch();
     UpdatePolicy? basePolicy;
     try {
-      basePolicy = await base?.fetch();
+      basePolicy = await base?.fetch().timeout(baseTimeout);
     } catch (_) {
-      // The signal alone is enough; a failing base must not hide it.
+      // The signal alone is enough; a failing or hanging base must
+      // not hide it.
     }
     return _overlay(basePolicy ?? template ?? const UpdatePolicy());
   }

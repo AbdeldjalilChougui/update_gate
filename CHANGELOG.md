@@ -8,6 +8,9 @@
 - Add `UpdatePolicy.forceUpdate` (`force_update` in JSON) and
   `UpdatePolicy.copyWith`.
 - `onDecision` is called for every check, not only the first.
+- Fix `ResponseSignalSource`: a `base` source that never answers no longer hides
+  a 426 or a minimum-version header. After a signal the base gets
+  `baseTimeout` (3 seconds by default), then the signal is used alone.
 
 ## 0.1.0
 

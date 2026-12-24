@@ -19,6 +19,11 @@ class _ThrowingSource implements UpdatePolicySource {
   Future<UpdatePolicy?> fetch() async => throw StateError('offline');
 }
 
+class _HangingSource implements UpdatePolicySource {
+  @override
+  Future<UpdatePolicy?> fetch() => Completer<UpdatePolicy?>().future;
+}
+
 void main() {
   group('ResponseSignalSource', () {
     test('no signal gives no policy', () async {
@@ -307,6 +312,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(decided, hasLength(1));
     });
+  });
+
+  testWidgets('a hanging base source does not hide a 426', (tester) async {
+    final signals = ResponseSignalSource(base: _HangingSource())
+      ..observe(statusCode: 426);
+    await tester.pumpWidget(MaterialApp(
+      home: UpdateGate(
+        source: signals,
+        currentVersion: () => '1.2.0',
+        onOpenStore: (_) {},
+        child: const Scaffold(body: Text('HOME')),
+      ),
+    ));
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    expect(find.byType(ForcedUpdatePage), findsOneWidget);
   });
 }
 
